@@ -116,6 +116,7 @@ public class ModController {
         // (drawer, keyboard shortcuts, session exit).
         handler.postDelayed(new Runnable() {
             @Override public void run() {
+                if (activity.isDestroyed()) return;
                 syncWithSessions();
                 handler.postDelayed(this, 1000);
             }
@@ -141,41 +142,58 @@ public class ModController {
         tabs.addAll(stored);
         TerminalSession first = null;
         for (ModStore.Tab tab : stored) {
-            String cwd = resolveCwd(tab.cwd);
-            TermuxSession session = service.createTermuxSession(null, null, null, cwd, false,
-                tab.name.isEmpty() ? null : tab.name);
-            if (session == null) continue;
-            TerminalSession terminal = session.getTerminalSession();
-            attachTracker(terminal);
-            if (first == null) first = terminal;
-            scheduleStartupCommands(terminal, tab.startupCommands);
+            try {
+                String cwd = resolveCwd(tab.cwd);
+                TermuxSession session = service.createTermuxSession(null, null, null, cwd, false,
+                    tab.name.isEmpty() ? null : tab.name);
+                if (session == null) continue;
+                TerminalSession terminal = session.getTerminalSession();
+                attachTracker(terminal);
+                if (first == null) first = terminal;
+                scheduleStartupCommands(terminal, tab.startupCommands);
+            } catch (Exception ignored) {
+                // Uma aba que falha ao restaurar não pode derrubar a abertura;
+                // as demais abas e o fallback de sessão padrão seguem valendo.
+            }
         }
         if (first != null) {
-            int current = Math.min(store.getCurrentTab(), Math.max(0, service.getTermuxSessionsSize() - 1));
-            TermuxSession toShow = service.getTermuxSession(current);
-            activity.getTermuxTerminalSessionClient().setCurrentSession(
-                toShow != null ? toShow.getTerminalSession() : first);
+            try {
+                int current = Math.min(store.getCurrentTab(), Math.max(0, service.getTermuxSessionsSize() - 1));
+                TermuxSession toShow = service.getTermuxSession(current);
+                activity.getTermuxTerminalSessionClient().setCurrentSession(
+                    toShow != null ? toShow.getTerminalSession() : first);
+            } catch (Exception ignored) {}
         }
         rebuildTabBar();
         return first != null;
     }
 
     private String resolveCwd(String tabCwd) {
-        if (tabCwd != null && !tabCwd.trim().isEmpty()) return tabCwd.trim();
+        if (isExistingDirectory(tabCwd)) return tabCwd.trim();
         String defaultCwd = store.getDefaultCwd();
-        if (!defaultCwd.trim().isEmpty()) return defaultCwd.trim();
+        if (isExistingDirectory(defaultCwd)) return defaultCwd.trim();
         try {
             String propertyCwd = activity.getProperties().getDefaultWorkingDirectory();
-            if (propertyCwd != null && !propertyCwd.isEmpty()) return propertyCwd;
+            if (isExistingDirectory(propertyCwd)) return propertyCwd;
         } catch (Exception ignored) {}
         return TermuxConstants.TERMUX_HOME_DIR_PATH;
+    }
+
+    private static boolean isExistingDirectory(String path) {
+        if (path == null || path.trim().isEmpty()) return false;
+        try {
+            return new File(path.trim()).isDirectory();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** Paragraphs separated by a blank line are separate commands, in order. */
     static List<String> parseStartupCommands(String text) {
         List<String> commands = new ArrayList<>();
         if (text == null) return commands;
-        for (String paragraph : text.split("\\n[ \\t]*\\n")) {
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        for (String paragraph : normalized.split("\\n[ \\t]*\\n")) {
             String command = paragraph.replace('\n', ' ').trim();
             if (!command.isEmpty()) commands.add(command);
         }
@@ -204,7 +222,7 @@ public class ModController {
     private void syncWithSessions() {
         TermuxService service = activity.getTermuxService();
         if (service == null) return;
-        List<TermuxSession> sessions = service.getTermuxSessions();
+        List<TermuxSession> sessions = new ArrayList<>(service.getTermuxSessions());
         StringBuilder signature = new StringBuilder();
         for (TermuxSession s : sessions) {
             TerminalSession t = s.getTerminalSession();
@@ -236,7 +254,7 @@ public class ModController {
     private void saveTabsFromSessions() {
         TermuxService service = activity.getTermuxService();
         if (service == null) return;
-        List<TermuxSession> sessions = service.getTermuxSessions();
+        List<TermuxSession> sessions = new ArrayList<>(service.getTermuxSessions());
         if (sessions.isEmpty()) return; // never wipe stored tabs on shutdown
         alignTabsWithSessions(sessions);
         store.saveTabs(new ArrayList<>(tabs.subList(0, Math.min(tabs.size(), sessions.size()))));

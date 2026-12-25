@@ -98,8 +98,12 @@ public class ModStore {
                 JSONObject o = array.getJSONObject(i);
                 list.add(new Shortcut(o.optString("type", "buffer"), o.optString("value"), o.optString("label")));
             }
-        } catch (JSONException ignored) {}
-        return list.isEmpty() ? defaultShortcuts() : list;
+        } catch (JSONException ignored) {
+            return defaultShortcuts();
+        }
+        // Lista salva vazia é escolha do usuário (apagou todos): respeitar.
+        // Padrões só quando a chave não existe ou o JSON está corrompido.
+        return list;
     }
 
     public void saveShortcuts(List<Shortcut> shortcuts) {

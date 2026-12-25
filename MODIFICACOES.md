@@ -154,3 +154,21 @@ screenshots e `gradle-wrapper.jar` ficariam faltando; e
 `app/testkey_untrusted.jks` (chave de assinatura) nunca sobe, por regra de
 nunca publicar chave/senha — quem compilar gera a própria ou pega a chave
 de teste no repositório oficial do termux-app.
+
+## Atualização mod2 (2026-12-25)
+
+Correção da mod1, que não abria: o dex referenciava classes desugared
+`j$.*` sem definir nenhuma (a barra de teclas extras usa `stream()` na
+abertura e o bytecode reescrito morria com `NoClassDefFoundError`), e o
+`resources.arsc` estava comprimido. Na mod2 (`0.118.0+mod2`,
+versionCode 120): dex desugared incluído via L8 com par
+`desugar_jdk_libs` + configuração 2.1.5, `resources.arsc`/PNGs Stored,
+zipalign verificado, classes `j$` definidas 1410 e referências
+penduradas 0. Também: comandos de abertura com CRLF separam igual ao LF,
+apagar todos os atalhos mantém a barra vazia, restore de abas protegido
+e cwd inicial validado. Testes: harness de funções 53 PASS / 0 FAIL,
+suíte terminal-emulator 147/147. Detalhe em `RELATORIO-MOD2.md` e
+`AUDITORIA-STARTUP.md`. A fonte completa (352 arquivos) foi publicada
+neste repositório em 2026-12-25; a nota acima sobre a recusa inicial da
+integração ficou superada (a causa era os arquivos `.github/workflows/`
+sem permissão de workflows recusando a árvore inteira).
